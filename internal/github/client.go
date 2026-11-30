@@ -985,11 +985,13 @@ func (c *Client) ListOrgWebhooks(ctx context.Context, org string) ([]webhooks.Ho
 }
 
 func (c *Client) CreateOrgWebhook(ctx context.Context, org string, hook webhooks.Hook, secret string) error {
-	return c.writeJSON(ctx, http.MethodPost, "/orgs/"+url.PathEscape(org)+"/hooks", githubWebhookCreate(hook, secret), nil)
+	endpoint := c.baseURL + "/orgs/" + url.PathEscape(org) + "/hooks"
+	return c.writeJSON(ctx, http.MethodPost, endpoint, githubWebhookCreate(hook, secret), nil)
 }
 
 func (c *Client) UpdateOrgWebhook(ctx context.Context, org string, id int64, hook webhooks.Hook, secret string) error {
-	return c.writeJSON(ctx, http.MethodPatch, fmt.Sprintf("/orgs/%s/hooks/%d", url.PathEscape(org), id), githubWebhookUpdate(hook, secret), nil)
+	endpoint := c.baseURL + fmt.Sprintf("/orgs/%s/hooks/%d", url.PathEscape(org), id)
+	return c.writeJSON(ctx, http.MethodPatch, endpoint, githubWebhookUpdate(hook, secret), nil)
 }
 
 func (c *Client) ListRepoWebhooks(ctx context.Context, owner, name string) ([]webhooks.Hook, error) {
@@ -1005,12 +1007,12 @@ func (c *Client) ListRepoWebhooks(ctx context.Context, owner, name string) ([]we
 }
 
 func (c *Client) CreateRepoWebhook(ctx context.Context, owner, name string, hook webhooks.Hook, secret string) error {
-	endpoint := "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(name) + "/hooks"
+	endpoint := c.baseURL + "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(name) + "/hooks"
 	return c.writeJSON(ctx, http.MethodPost, endpoint, githubWebhookCreate(hook, secret), nil)
 }
 
 func (c *Client) UpdateRepoWebhook(ctx context.Context, owner, name string, id int64, hook webhooks.Hook, secret string) error {
-	endpoint := fmt.Sprintf("/repos/%s/%s/hooks/%d", url.PathEscape(owner), url.PathEscape(name), id)
+	endpoint := c.baseURL + fmt.Sprintf("/repos/%s/%s/hooks/%d", url.PathEscape(owner), url.PathEscape(name), id)
 	return c.writeJSON(ctx, http.MethodPatch, endpoint, githubWebhookUpdate(hook, secret), nil)
 }
 

@@ -14,6 +14,7 @@ import (
 	"github.com/starintel-labs/forge-sync/internal/api"
 	githubclient "github.com/starintel-labs/forge-sync/internal/github"
 	"github.com/starintel-labs/forge-sync/internal/model"
+	"github.com/starintel-labs/forge-sync/internal/webhooks"
 )
 
 func TestListRepositoriesPaginatesAndFailsClosedVisibility(t *testing.T) {
@@ -276,4 +277,41 @@ func TestReleaseClientRoundTripIncludingAssets(t *testing.T) {
 func fastRetries(t *testing.T) api.RetryPolicy {
 	t.Helper()
 	return api.RetryPolicy{MaxAttempts: 4, BaseDelay: time.Millisecond, MaxDelay: 5 * time.Millisecond, Sleep: func(context.Context, time.Duration) error { return nil }}
+}
+
+// Regression: webhook mutation methods once handed writeJSON a bare path,
+// producing "Post \"/repos/o/n/hooks\": unsupported protocol scheme \"\""
+// in production (the list path prepends the base URL, the mutations did
+// not). Every mutation must reach the configured API base.
+func TestWebhookMutationsUseAbsoluteURL(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/repos/lost-rob0t/address-magic/hooks" && r.URL.Path != "/repos/lost-rob0t/address-magic/hooks/7" && r.URL.Path != "/orgs/lost-rob0t/hooks" && r.URL.Path != "/orgs/lost-rob0t/hooks/7" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":7,"config":{"url":"hook"},"events":["push"],"active":true}`))
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(server.Close)
+
+	client, err := githubclient.New(server.URL, "token", time.Second, githubclient.WithRetry(fastRetries(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hook := webhooks.Hook{URL: server.URL + "/receiver", Events: []string{"push"}, Active: true}
+	if err := client.CreateRepoWebhook(context.Background(), "lost-rob0t", "address-magic", hook, "secret"); err != nil {
+		t.Fatalf("create repo webhook: %v", err)
+	}
+	if err := client.UpdateRepoWebhook(context.Background(), "lost-rob0t", "address-magic", 7, hook, "secret"); err != nil {
+		t.Fatalf("update repo webhook: %v", err)
+	}
+	if err := client.CreateOrgWebhook(context.Background(), "lost-rob0t", hook, "secret"); err != nil {
+		t.Fatalf("create org webhook: %v", err)
+	}
+	if err := client.UpdateOrgWebhook(context.Background(), "lost-rob0t", 7, hook, "secret"); err != nil {
+		t.Fatalf("update org webhook: %v", err)
+	}
 }
